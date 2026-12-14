@@ -1,0 +1,20 @@
+# 群晖 Container Manager → 项目 → 新增，选择本文件所在目录即可。
+# 首次启动前请：1) 改 ADMIN_PASSWORD  2) 确认 ./data 目录存在（不存在会自动创建）
+services:
+  baidu-share-sync:
+    image: baidu-share-sync:latest
+    build: .
+    container_name: baidu-share-sync
+    restart: unless-stopped
+    ports:
+      - "8080:8080"            # 只在内网使用，不要映射到公网
+    environment:
+      TZ: Asia/Shanghai
+      ADMIN_PASSWORD: "请改成你自己的密码"   # 初始登录密码（登录页只需要密码，没有用户名）；登录后可在“全局配置”里修改
+      # PUID: "1026"           # 可选：让 data 目录属于群晖上的某个用户（SSH 执行 id 用户名 查看）
+      # PGID: "100"
+      # LOG_LEVEL: INFO        # 排查问题时改为 DEBUG
+    volumes:
+      - ./data:/data           # 登录 Cookie、订阅、日志都在这里，请纳入备份
+    # 小内存机型可限制资源（可选）
+    # mem_limit: 256m

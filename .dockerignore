@@ -1,0 +1,17 @@
+# 不进入镜像的内容
+.venv
+.git
+.gitignore
+__pycache__
+*.pyc
+.pytest_cache
+data
+tests
+scripts
+docs
+*.md
+docker-compose*.yml
+Dockerfile
+.dockerignore
+requirements-dev.txt
+pytest.ini

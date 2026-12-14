@@ -1,0 +1,415 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>百度网盘分享同步</title>
+<style>
+  :root { --bd:#e3e6ea; --fg:#1f2329; --mute:#6b7280; --ok:#16a34a; --warn:#d97706; --err:#dc2626; --pri:#2563eb; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:14px/1.5 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif; color:var(--fg); background:#f5f6f8; }
+  header { background:#fff; border-bottom:1px solid var(--bd); padding:12px 20px; display:flex; align-items:center; gap:16px; }
+  header h1 { font-size:16px; margin:0; flex:1; }
+  main { max-width:960px; margin:20px auto; padding:0 16px; }
+  .card { background:#fff; border:1px solid var(--bd); border-radius:8px; padding:16px; margin-bottom:16px; }
+  .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .grow { flex:1; }
+  button { border:1px solid var(--bd); background:#fff; border-radius:6px; padding:5px 12px; cursor:pointer; font:inherit; }
+  button:hover { border-color:var(--pri); color:var(--pri); }
+  button.pri { background:var(--pri); color:#fff; border-color:var(--pri); }
+  button.danger:hover { border-color:var(--err); color:var(--err); }
+  button:disabled { opacity:.5; cursor:not-allowed; }
+  input, select { border:1px solid var(--bd); border-radius:6px; padding:6px 8px; font:inherit; width:100%; }
+  label { display:block; font-size:12px; color:var(--mute); margin-bottom:2px; }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:10px 14px; }
+  .grid .full { grid-column:1/-1; }
+  .tag { display:inline-block; padding:0 8px; border-radius:10px; font-size:12px; border:1px solid; }
+  .ok { color:var(--ok); } .partial { color:var(--warn); } .failed { color:var(--err); } .mute { color:var(--mute); }
+  .running { color:var(--pri); }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--bd); vertical-align:top; word-break:break-all; }
+  th { color:var(--mute); font-weight:500; }
+  .banner { background:#fef3c7; border:1px solid #fcd34d; padding:10px 14px; border-radius:8px; margin-bottom:16px; }
+  .qr { text-align:center; }
+  .qr img { width:200px; height:200px; image-rendering:pixelated; }
+  dialog { border:1px solid var(--bd); border-radius:10px; padding:20px; width:min(560px,92vw); }
+  dialog::backdrop { background:rgba(0,0,0,.35); }
+  dialog.wide { width:min(900px,95vw); }
+  .small { font-size:12px; }
+  .scroll { max-height:60vh; overflow:auto; }
+  .hours { display:grid; grid-template-columns:repeat(8,1fr); gap:4px; }
+  .hours label { margin:0; font-size:12px; color:var(--fg); border:1px solid var(--bd); border-radius:5px; text-align:center; padding:3px 0; cursor:pointer; user-select:none; }
+  .hours input { display:none; }
+  .hours label:has(input:checked) { background:var(--pri); color:#fff; border-color:var(--pri); }
+  .seg { display:flex; gap:0; } .seg label { margin:0; flex:1; text-align:center; border:1px solid var(--bd); padding:5px 0; cursor:pointer; color:var(--fg); font-size:13px; }
+  .seg label:first-child { border-radius:6px 0 0 6px; } .seg label:last-child { border-radius:0 6px 6px 0; } .seg label + label { border-left:0; }
+  .seg input { display:none; } .seg label:has(input:checked) { background:var(--pri); color:#fff; border-color:var(--pri); }
+  pre.log { background:#0f172a; color:#e2e8f0; padding:12px; border-radius:6px; font:12px/1.5 ui-monospace,Menlo,monospace; white-space:pre-wrap; word-break:break-all; margin:0; }
+  .err { color:var(--err); }
+  .toast { position:fixed; right:16px; bottom:16px; background:#111827; color:#fff; padding:8px 14px; border-radius:6px; display:none; max-width:70vw; }
+</style>
+</head>
+<body>
+<header>
+  <h1>百度网盘分享同步</h1>
+  <span id="acct" class="small"></span>
+  <button id="btnLogin" class="pri">扫码登录</button>
+  <button id="btnLogout" style="display:none">退出登录</button>
+  <button id="btnCheck" title="立即检测登录是否有效">检测登录</button>
+  <button id="btnLogs">日志</button>
+  <button id="btnSettings">全局配置</button>
+  <button id="btnSignOut" title="退出管理界面">退出</button>
+</header>
+<main>
+  <div id="banner" class="banner" style="display:none"></div>
+  <div class="row" style="margin-bottom:12px">
+    <h3 class="grow" style="margin:0">订阅</h3>
+    <button class="pri" id="btnNew">新建订阅</button>
+  </div>
+  <div id="subs"></div>
+</main>
+
+<dialog id="dlgLogin">
+  <h3 style="margin-top:0">扫码登录百度网盘</h3>
+  <div class="qr"><img id="qrImg" alt="二维码"><div id="qrTip" class="mute">正在获取二维码…</div></div>
+  <div class="row" style="justify-content:flex-end;margin-top:12px">
+    <button id="qrRefresh">刷新二维码</button><button id="qrClose">关闭</button>
+  </div>
+</dialog>
+
+<dialog id="dlgSub">
+  <h3 id="subTitle" style="margin-top:0">新建订阅</h3>
+  <form id="subForm" class="grid" method="dialog">
+    <div class="full"><label>名称</label><input name="name" required></div>
+    <div class="full"><label>分享链接</label><input name="share_url" placeholder="https://pan.baidu.com/s/1xxxx?pwd=abcd" required></div>
+    <div><label>提取码（链接已带 pwd 可留空）</label><input name="password" maxlength="20" placeholder="留空表示不修改"></div>
+    <div><label>转存到网盘路径</label><input name="target_path" placeholder="/我的资源/xxx" required></div>
+    <div class="full">
+      <label>执行方式</label>
+      <div class="seg">
+        <label><input type="radio" name="mode" value="hours" checked>每天固定整点</label>
+        <label><input type="radio" name="mode" value="interval">每隔 N 分钟</label>
+        <label><input type="radio" name="mode" value="manual">仅手动</label>
+      </div>
+    </div>
+    <div class="full" id="boxHours">
+      <label>选择执行的整点（可多选，如勾选 02 和 14 表示每天 02:00 与 14:00 各执行一次）</label>
+      <div class="hours" id="hoursGrid"></div>
+    </div>
+    <div class="full" id="boxInterval" style="display:none">
+      <label>间隔分钟数（5 ～ 10080；过于频繁容易触发百度风控）</label>
+      <input name="interval_minutes" type="number" min="5" max="10080" placeholder="例如 360 表示每 6 小时">
+    </div>
+    <div class="full row"><input type="checkbox" name="enabled" checked style="width:auto"><span>启用定时执行</span></div>
+    <div class="full small mute">规则：目标不存在 → 新增；大小或内容变化 → 覆盖；其余已有文件不处理。</div>
+    <div class="full row" style="justify-content:flex-end">
+      <button type="button" id="subCancel">取消</button><button class="pri" type="submit">保存</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlgRun" class="wide">
+  <div class="row"><h3 class="grow" style="margin:0" id="runTitle">运行详情</h3><button id="runClose">关闭</button></div>
+  <div id="runBody" class="scroll" style="margin-top:12px"></div>
+</dialog>
+
+<dialog id="dlgLogs" class="wide">
+  <div class="row"><h3 class="grow" style="margin:0">运行日志</h3>
+    <button id="logsRefresh">刷新</button><button id="logsClose">关闭</button></div>
+  <div class="small mute" style="margin:6px 0">最近 400 行；令牌、提取码已自动遮蔽。完整日志在数据目录 logs/app.log（自动滚动，保留约 30MB）。</div>
+  <div class="scroll"><pre class="log" id="logText"></pre></div>
+</dialog>
+
+<dialog id="dlgAuth">
+  <h3 style="margin-top:0">管理登录</h3>
+  <form id="authForm" method="dialog">
+    <label>管理密码</label>
+    <input id="authPwd" type="password" autocomplete="current-password" autofocus>
+    <div id="authErr" class="err small" style="min-height:20px;margin-top:6px"></div>
+    <div class="row" style="justify-content:flex-end"><button class="pri" type="submit">登录</button></div>
+  </form>
+</dialog>
+
+<dialog id="dlgSettings" class="wide">
+  <div class="row"><h3 class="grow" style="margin:0">全局配置</h3><button id="setClose">关闭</button></div>
+
+  <div class="card" style="margin-top:14px">
+    <b>消息推送（PushPlus 推送加）</b>
+    <div class="small mute" style="margin:4px 0 10px">
+      在 <a href="https://www.pushplus.plus" target="_blank" rel="noopener">pushplus.plus</a> 获取 token。
+      渠道为 webhook / cp / mail 时需先在 PushPlus 里建好渠道，并在下面填其渠道编码，
+      详见<a href="https://www.pushplus.plus/doc/extend/webhook.html" target="_blank" rel="noopener">官方文档</a>。
+    </div>
+    <div class="grid">
+      <div class="full"><label>Token <span id="tokenState" class="mute"></span></label>
+        <input id="ppToken" type="password" autocomplete="off" placeholder="留空表示不修改"></div>
+      <div><label>发送渠道</label>
+        <select id="ppChannel">
+          <option value="wechat">wechat（微信公众号，默认）</option><option value="webhook">webhook（企微/钉钉/飞书等机器人）</option>
+          <option value="cp">cp（企业微信应用）</option><option value="mail">mail（邮件）</option>
+          <option value="app">app（App 推送）</option><option value="extension">extension（浏览器插件）</option>
+          <option value="qq">qq（QQ 机器人）</option><option value="clawbot">clawbot（微信 ClawBot）</option>
+        </select></div>
+      <div><label>渠道编码 option（webhook/cp/mail 必填）</label><input id="ppOption" placeholder="如：pushplus"></div>
+      <div class="full">
+        <label>通知哪些情况</label>
+        <div class="row" style="gap:16px">
+          <label class="row" style="color:var(--fg);margin:0"><input id="evChanges" type="checkbox" style="width:auto">有文件变化（新增/更新）</label>
+          <label class="row" style="color:var(--fg);margin:0"><input id="evError" type="checkbox" style="width:auto">执行出错</label>
+          <label class="row" style="color:var(--fg);margin:0"><input id="evLogin" type="checkbox" style="width:auto">百度登录失效</label>
+        </div>
+      </div>
+    </div>
+    <div class="row" style="justify-content:flex-end;margin-top:12px">
+      <button id="ppClear" class="danger">清除 token</button><button id="ppTest">发送测试消息</button><button class="pri" id="ppSave">保存</button>
+    </div>
+  </div>
+
+  <div class="card" style="margin-bottom:0">
+    <b>修改管理密码</b>
+    <div id="defaultPwdTip" class="small err" style="display:none;margin:4px 0">当前仍在使用初始密码（环境变量 ADMIN_PASSWORD），建议立即修改。</div>
+    <form id="pwForm" class="grid" style="margin-top:8px" method="dialog">
+      <div class="full"><label>当前密码</label><input id="pwOld" type="password" autocomplete="current-password"></div>
+      <div><label>新密码（至少 8 位）</label><input id="pwNew" type="password" autocomplete="new-password"></div>
+      <div><label>确认新密码</label><input id="pwNew2" type="password" autocomplete="new-password"></div>
+      <div class="full small mute">修改后其他设备上的登录会全部失效，需重新登录。</div>
+      <div class="full row" style="justify-content:flex-end"><button class="pri" type="submit">修改密码</button></div>
+    </form>
+  </div>
+</dialog>
+<div id="toast" class="toast"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmtTime = t => t ? new Date(t*1000).toLocaleString() : '-';
+const STATUS = {success:['成功','ok'], partial:['部分失败','partial'], failed:['失败','failed'], running:['运行中','running']};
+const ACTION = {add:'新增', overwrite:'覆盖', skip:'跳过'};
+const ISTATUS = {ok:'完成', failed:'失败', skipped:'已跳过', planned:'计划'};
+
+async function api(path, opts={}) {
+  const r = await fetch(path, {headers:{'Content-Type':'application/json'}, ...opts,
+    body: opts.body ? JSON.stringify(opts.body) : undefined});
+  const data = await r.json().catch(() => ({}));
+  if (r.status === 401 && !path.startsWith('/auth/')) { showAuth(); throw new Error('请先登录管理界面'); }
+  if (!r.ok) throw new Error(typeof data.detail === 'string' ? data.detail : JSON.stringify(data.detail || r.statusText));
+  return data;
+}
+function toast(msg) { const t=$('#toast'); t.textContent=msg; t.style.display='block'; clearTimeout(t._h); t._h=setTimeout(()=>t.style.display='none',4000); }
+const guard = fn => async (...a) => { try { await fn(...a); } catch(e) { toast(e.message); } };
+
+let account = {};
+async function loadAccount() {
+  account = await api('/api/account');
+  $('#acct').textContent = account.logged_in ? `已登录：${account.name}` : (account.expired ? '登录已失效' : '未登录');
+  $('#btnLogin').style.display = account.logged_in ? 'none' : '';
+  $('#btnLogout').style.display = account.logged_in ? '' : 'none';
+  const b = $('#banner');
+  if (account.expired) { b.style.display=''; b.textContent='百度登录已失效，定时任务会失败，请点击右上角“扫码登录”重新授权。'; }
+  else if (!account.logged_in) { b.style.display=''; b.textContent='尚未登录，请先扫码登录百度网盘。'; }
+  else b.style.display='none';
+}
+
+async function loadSubs() {
+  const subs = await api('/api/subscriptions');
+  const box = $('#subs');
+  if (!subs.length) { box.innerHTML = '<div class="card mute">还没有订阅，点击右上方“新建订阅”。</div>'; return; }
+  box.innerHTML = subs.map(s => {
+    const lr = s.last_run;
+    const st = s.running ? STATUS.running : (lr ? (STATUS[lr.status]||[lr.status,'']) : ['未运行','mute']);
+    const sched = esc(s.schedule_text);
+    return `<div class="card" data-id="${s.id}">
+      <div class="row"><b class="grow">${esc(s.name)}</b>
+        <span class="tag ${st[1]}">${st[0]}</span></div>
+      <div class="small mute" style="margin:6px 0">${esc(s.share_url)}${s.has_password?' （含提取码）':''} → ${esc(s.target_path)}</div>
+      <div class="small mute">定时：${sched}${s.enabled?'':'（已停用）'}${s.next_run?' ｜ 下次：'+esc(new Date(s.next_run).toLocaleString()):''}</div>
+      ${lr ? `<div class="small" style="margin-top:6px">上次：${fmtTime(lr.started_at)} ｜ 新增 ${lr.added} 覆盖 ${lr.overwritten} 跳过 ${lr.skipped} <span class="${lr.failed?'failed':''}">失败 ${lr.failed}</span>
+        ${lr.message?`<div class="${lr.status==='success'?'mute':'err'}">${esc(lr.message)}</div>`:''}</div>` : ''}
+      <div class="row" style="margin-top:10px">
+        <button data-act="run" ${s.running?'disabled':''}>立即同步</button>
+        <button data-act="dry" ${s.running?'disabled':''}>试运行</button>
+        <button data-act="history">历史</button>
+        <button data-act="edit">编辑</button>
+        <button data-act="toggle">${s.enabled?'停用':'启用'}</button>
+        <button data-act="del" class="danger">删除</button>
+      </div></div>`;
+  }).join('');
+  box._subs = Object.fromEntries(subs.map(s => [s.id, s]));
+  box.classList.toggle('busy', subs.some(s => s.running));
+}
+
+$('#subs').addEventListener('click', guard(async e => {
+  const btn = e.target.closest('button[data-act]'); if (!btn) return;
+  const id = btn.closest('.card').dataset.id, sub = $('#subs')._subs[id], act = btn.dataset.act;
+  if (act === 'run' || act === 'dry') {
+    await api(`/api/subscriptions/${id}/run?dry=${act==='dry'}`, {method:'POST'});
+    toast(act==='dry' ? '试运行已开始（不会改动网盘）' : '同步已开始'); setTimeout(loadSubs, 800);
+  } else if (act === 'history') await showHistory(id, sub.name);
+  else if (act === 'edit') openSubDialog(sub);
+  else if (act === 'toggle') { await api(`/api/subscriptions/${id}`, {method:'PATCH', body:{enabled:!sub.enabled}}); loadSubs(); }
+  else if (act === 'del') { if (confirm(`删除订阅“${sub.name}”？已转存到网盘的文件不受影响。`)) { await api(`/api/subscriptions/${id}`, {method:'DELETE'}); loadSubs(); } }
+}));
+
+// ---- 历史 ----
+async function showHistory(id, name) {
+  const runs = await api(`/api/subscriptions/${id}/runs`);
+  $('#runTitle').textContent = `运行历史：${name}`;
+  $('#runBody').innerHTML = runs.length ? `<table><tr><th>时间</th><th>状态</th><th>新增</th><th>覆盖</th><th>跳过</th><th>失败</th><th>说明</th><th></th></tr>` +
+    runs.map(r => { const st = STATUS[r.status]||[r.status,''];
+      return `<tr><td>${fmtTime(r.started_at)}${r.dry?' <span class="mute">(试运行)</span>':''}</td><td class="${st[1]}">${st[0]}</td>
+      <td>${r.added}</td><td>${r.overwritten}</td><td>${r.skipped}</td><td>${r.failed}</td><td class="small">${esc(r.message)}</td>
+      <td><button data-run="${r.id}">明细</button></td></tr>`; }).join('') + '</table>' : '<div class="mute">暂无记录</div>';
+  $('#dlgRun').showModal();
+}
+$('#runBody').addEventListener('click', guard(async e => {
+  const b = e.target.closest('button[data-run]'); if (!b) return;
+  const r = await api(`/api/runs/${b.dataset.run}`);
+  $('#runTitle').textContent = `运行明细（${fmtTime(r.started_at)}）`;
+  const rows = r.items.filter(i => i.action !== 'skip');
+  $('#runBody').innerHTML = `<div class="small mute" style="margin-bottom:8px">共 ${r.total} 个文件；已跳过 ${r.skipped} 个未列出。</div>` +
+    (rows.length ? `<table><tr><th>路径</th><th>动作</th><th>结果</th><th>错误</th></tr>` +
+    rows.map(i => `<tr><td>${esc(i.rel)}</td><td>${ACTION[i.action]||i.action}</td>
+      <td class="${i.status==='ok'?'ok':i.status==='failed'?'failed':''}">${ISTATUS[i.status]||i.status}</td><td class="small">${esc(i.error)}</td></tr>`).join('') + '</table>'
+      : '<div class="mute">没有需要处理的文件</div>');
+}));
+$('#runClose').onclick = () => $('#dlgRun').close();
+
+// ---- 订阅表单 ----
+let editing = null;
+const hoursGrid = $('#hoursGrid');
+hoursGrid.innerHTML = Array.from({length:24}, (_,h) =>
+  `<label><input type="checkbox" value="${h}">${String(h).padStart(2,'0')}:00</label>`).join('');
+const modeOf = f => f.querySelector('input[name=mode]:checked').value;
+function syncMode() {
+  const m = modeOf($('#subForm'));
+  $('#boxHours').style.display = m === 'hours' ? '' : 'none';
+  $('#boxInterval').style.display = m === 'interval' ? '' : 'none';
+}
+$('#subForm').querySelectorAll('input[name=mode]').forEach(r => r.addEventListener('change', syncMode));
+const pickedHours = () => [...hoursGrid.querySelectorAll('input:checked')].map(i => +i.value).join(',');
+
+function openSubDialog(sub) {
+  editing = sub || null;
+  const f = $('#subForm'); f.reset();
+  hoursGrid.querySelectorAll('input').forEach(i => i.checked = false);
+  $('#subTitle').textContent = sub ? '编辑订阅' : '新建订阅';
+  let mode = 'hours';
+  if (sub) {
+    f.name.value = sub.name; f.share_url.value = sub.share_url; f.target_path.value = sub.target_path;
+    f.enabled.checked = sub.enabled;
+    if (sub.hours) { sub.hours.split(',').forEach(h => { const i = hoursGrid.querySelector(`input[value="${+h}"]`); if (i) i.checked = true; }); }
+    else if (sub.interval_minutes) { mode = 'interval'; f.interval_minutes.value = sub.interval_minutes; }
+    else if (sub.cron) { mode = 'manual'; }   // 旧版 cron 不在界面提供，保存时会被清空
+    else mode = 'manual';
+    if (sub.cron && !sub.hours && !sub.interval_minutes) toast('该订阅原用 cron 表达式，保存后将改用新的执行方式');
+  } else { [2,8,14,20].forEach(h => hoursGrid.querySelector(`input[value="${h}"]`).checked = true); }
+  f.querySelector(`input[name=mode][value=${mode}]`).checked = true; syncMode();
+  $('#dlgSub').showModal();
+}
+$('#btnNew').onclick = () => openSubDialog(null);
+$('#subCancel').onclick = () => $('#dlgSub').close();
+$('#subForm').addEventListener('submit', guard(async e => {
+  e.preventDefault();
+  const f = e.target, mode = modeOf(f);
+  const body = { name:f.name.value.trim(), share_url:f.share_url.value.trim(), target_path:f.target_path.value.trim(),
+    enabled:f.enabled.checked, hours:'', interval_minutes:0, cron:'' };
+  if (mode === 'hours') {
+    body.hours = pickedHours();
+    if (!body.hours) throw new Error('请至少勾选一个执行整点，或改选“仅手动”');
+  } else if (mode === 'interval') {
+    const n = parseInt(f.interval_minutes.value, 10);
+    if (!(n >= 5 && n <= 10080)) throw new Error('间隔分钟数需在 5 到 10080 之间');
+    body.interval_minutes = n;
+  }
+  if (f.password.value || !editing) body.password = f.password.value.trim();
+  if (editing) await api(`/api/subscriptions/${editing.id}`, {method:'PATCH', body});
+  else await api('/api/subscriptions', {method:'POST', body});
+  $('#dlgSub').close(); loadSubs();
+}));
+
+// ---- 扫码登录 ----
+let qrTimer = null, qrSign = null;
+async function startQR() {
+  clearInterval(qrTimer); $('#qrTip').textContent = '正在获取二维码…'; $('#qrImg').removeAttribute('src');
+  try {
+    const r = await api('/api/login/qr', {method:'POST'});
+    qrSign = r.sign; $('#qrImg').src = r.image; $('#qrTip').textContent = '请使用百度网盘 App 扫码并在手机上确认';
+    qrTimer = setInterval(pollQR, 2000);
+  } catch(e) { $('#qrTip').textContent = '获取失败：' + e.message; }
+}
+async function pollQR() {
+  try {
+    const r = await api('/api/login/poll?sign=' + encodeURIComponent(qrSign));
+    if (r.state === 'scanned') $('#qrTip').textContent = '已扫码，请在手机上确认登录';
+    else if (r.state === 'expired') { clearInterval(qrTimer); $('#qrTip').textContent = '二维码已过期，请点击“刷新二维码”'; }
+    else if (r.state === 'success') { clearInterval(qrTimer); $('#dlgLogin').close(); toast('登录成功：' + r.name); loadAccount(); loadSubs(); }
+  } catch(e) { clearInterval(qrTimer); $('#qrTip').textContent = '登录失败：' + e.message; }
+}
+$('#btnLogin').onclick = () => { $('#dlgLogin').showModal(); startQR(); };
+$('#qrRefresh').onclick = startQR;
+$('#qrClose').onclick = () => { clearInterval(qrTimer); $('#dlgLogin').close(); };
+$('#dlgLogin').addEventListener('close', () => clearInterval(qrTimer));
+$('#btnLogout').onclick = guard(async () => { if (confirm('退出登录？定时任务将无法执行。')) { await api('/api/logout', {method:'POST'}); loadAccount(); } });
+
+// ---- 日志 / 检测登录 ----
+async function loadLogs() {
+  const r = await api('/api/logs?lines=400'); const pre = $('#logText');
+  pre.textContent = r.text || '（暂无日志）'; pre.parentElement.scrollTop = pre.parentElement.scrollHeight;
+}
+$('#btnLogs').onclick = guard(async () => { await loadLogs(); $('#dlgLogs').showModal(); });
+$('#logsRefresh').onclick = guard(loadLogs);
+$('#logsClose').onclick = () => $('#dlgLogs').close();
+$('#btnCheck').onclick = guard(async () => {
+  const r = await api('/api/account/check', {method:'POST'});
+  toast(r.ok ? ('登录有效' + (r.name ? '：' + r.name : '') + (r.reason ? `（${r.reason}）` : '')) : ('登录无效：' + r.reason));
+  loadAccount();
+});
+
+// ---- 管理登录 ----
+let authed = false;
+function showAuth() { if (!$('#dlgAuth').open) { $('#authPwd').value=''; $('#authErr').textContent=''; $('#dlgAuth').showModal(); setTimeout(()=>$('#authPwd').focus(),50); } }
+$('#authForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  try {
+    const r = await api('/auth/login', {method:'POST', body:{password:$('#authPwd').value}});
+    $('#dlgAuth').close(); authed = true; boot(); if (r.default_password) toast('当前仍是初始密码，建议在“全局配置”中修改');
+  } catch(err) { $('#authErr').textContent = err.message; }
+});
+$('#dlgAuth').addEventListener('cancel', e => e.preventDefault());   // 未登录不允许关闭
+$('#btnSignOut').onclick = guard(async () => { await api('/auth/logout', {method:'POST'}); authed = false; location.reload(); });
+
+// ---- 全局配置 ----
+async function loadPush() {
+  const c = await api('/api/settings/push');
+  $('#ppToken').value = ''; $('#tokenState').textContent = c.configured ? `（已配置：${c.token_masked}）` : '（未配置）';
+  $('#ppChannel').value = c.channel; $('#ppOption').value = c.option;
+  $('#evChanges').checked = c.events.changes; $('#evError').checked = c.events.error; $('#evLogin').checked = c.events.login;
+}
+const pushBody = (extra={}) => ({ token:$('#ppToken').value.trim(), channel:$('#ppChannel').value, option:$('#ppOption').value.trim(),
+  events:{changes:$('#evChanges').checked, error:$('#evError').checked, login:$('#evLogin').checked}, ...extra });
+$('#btnSettings').onclick = guard(async () => {
+  await loadPush();
+  const s = await api('/api/session'); $('#defaultPwdTip').style.display = s.default_password ? '' : 'none';
+  $('#pwForm').reset(); $('#dlgSettings').showModal();
+});
+$('#setClose').onclick = () => $('#dlgSettings').close();
+$('#ppSave').onclick = guard(async () => { await api('/api/settings/push', {method:'PUT', body:pushBody()}); await loadPush(); toast('推送配置已保存'); });
+$('#ppClear').onclick = guard(async () => { if (confirm('清除 token 后将不再推送，确认？')) { await api('/api/settings/push', {method:'PUT', body:pushBody({clear_token:true, token:''})}); await loadPush(); toast('已清除'); } });
+$('#ppTest').onclick = guard(async () => {
+  await api('/api/settings/push', {method:'PUT', body:pushBody()}); await loadPush();   // 先保存再测，测的就是当前表单
+  const r = await api('/api/settings/push/test', {method:'POST'}); toast(r.message);
+});
+$('#pwForm').addEventListener('submit', guard(async e => {
+  e.preventDefault();
+  const o=$('#pwOld').value, n=$('#pwNew').value, n2=$('#pwNew2').value;
+  if (n !== n2) throw new Error('两次输入的新密码不一致');
+  await api('/api/password', {method:'POST', body:{old_password:o, new_password:n}});
+  $('#pwForm').reset(); $('#defaultPwdTip').style.display='none'; toast('密码已修改');
+}));
+
+function boot() { loadAccount(); loadSubs(); }
+(async () => { try { await api('/api/session'); authed = true; boot(); } catch(e) { /* 401 已弹出登录框 */ } })();
+setInterval(() => { if (authed && !document.hidden) loadSubs().catch(()=>{}); }, 5000);
+</script>
+</body>
+</html>
