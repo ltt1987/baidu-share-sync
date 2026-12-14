@@ -274,10 +274,22 @@ uname -m
 **② 在你的电脑上构建镜像并导出**（电脑需装好 Docker）：
 
 ```bash
-scripts/build-image.sh amd64      # 如果群晖是 ARM，换成 arm64
+bash scripts/build-image.sh amd64      # 如果群晖是 ARM，换成 arm64
 ```
 
+> 用 `bash` 开头调用，是为了避开“下载 ZIP 解压后脚本没有执行权限”的问题（报 `Permission denied`）。
+> 用 `git clone` 下来的可以直接 `./scripts/build-image.sh amd64`。
+
 完成后会生成 `dist/baidu-share-sync-amd64.tar.gz`。
+
+**Windows 用户**（没有 bash）：不用脚本，直接在项目目录执行下面两条命令，效果一样：
+
+```powershell
+docker buildx build --platform linux/amd64 -t baidu-share-sync:latest --load .
+docker save baidu-share-sync:latest -o baidu-share-sync-amd64.tar
+```
+
+> 群晖是 ARM 的话，把 `linux/amd64` 换成 `linux/arm64`。导出的 `.tar` 不压缩也能直接导入群晖。
 
 **③ 导入群晖：** Container Manager → 映像 → 新增 → 从文件添加 → 选择刚才的 `.tar.gz`。
 
@@ -463,7 +475,7 @@ ADMIN_PASSWORD=pw .venv/bin/uvicorn app.main:app --reload --port 8080
 ```
 
 - `scripts/probe.py`：对真实分享做**只读**检查，不改动网盘，用来排查接口问题
-- `scripts/build-image.sh`：构建 Docker 镜像并导出为可导入群晖的压缩包
+- `scripts/build-image.sh`：构建 Docker 镜像并导出为可导入群晖的压缩包（用法：`bash scripts/build-image.sh amd64`）
 
 ---
 

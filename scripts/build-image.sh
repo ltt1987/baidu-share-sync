@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # 构建镜像并导出为 tar.gz，供群晖 Container Manager 导入。
-#   用法: scripts/build-image.sh [amd64|arm64] [标签]
+#   用法: bash scripts/build-image.sh [amd64|arm64] [标签]
+#         （用 bash 开头调用，下载 ZIP 解压后没有执行权限也能跑）
 #   群晖型号对应架构：Intel/AMD 芯片（如 DS220+、DS918+）→ amd64；Realtek/Marvell ARM 芯片（如 DS220j）→ arm64
 #   不确定时在群晖上 SSH 执行 uname -m：x86_64 → amd64，aarch64 → arm64
 set -euo pipefail
