@@ -1,6 +1,6 @@
 #!/bin/sh
 # 容器入口：
-#   - 以 root 启动时：修正 /data 属主（群晖绑定挂载的目录常是 root/管理员所有），再降权为 app 用户运行
+#   - 以 root 启动时：修正 /data 属主（群晖绑定挂载的目录常是 root/管理员所有），再降权为 PUID:PGID（默认 1000:1000）运行
 #   - 已用 --user 指定非 root 时：直接运行，不做属主修正
 set -eu
 
@@ -18,8 +18,10 @@ if [ "$(id -u)" = "0" ]; then
     fi
     # 数据目录里有登录 Cookie 和密码哈希，不对其他用户开放
     chmod 700 "$DATA_DIR" 2>/dev/null || true
+    # setpriv 缺失时明确报错，而不是悄悄以 root 运行
+    command -v setpriv >/dev/null || { echo "错误: 镜像里没有 setpriv，无法降权运行" >&2; exit 1; }
     exec setpriv --reuid="$PUID" --regid="$PGID" --clear-groups \
-        uvicorn app.main:app --host 0.0.0.0 --port "$PORT" --no-access-log
+        python -m uvicorn app.main:app --host 0.0.0.0 --port "$PORT" --no-access-log
 fi
 
-exec uvicorn app.main:app --host 0.0.0.0 --port "$PORT" --no-access-log
+exec python -m uvicorn app.main:app --host 0.0.0.0 --port "$PORT" --no-access-log

@@ -282,6 +282,9 @@ bash scripts/build-image.sh amd64      # 如果群晖是 ARM，换成 arm64
 
 完成后会生成 `dist/baidu-share-sync-amd64.tar.gz`。
 
+> **在 Apple 芯片（M1/M2/M3/M4）的 Mac 上给 x86 群晖构建也没问题**，不需要开启任何模拟。
+> 构建过程不会运行目标架构的程序，依赖是直接下载对应架构的预编译包。
+
 **Windows 用户**（没有 bash）：不用脚本，直接在项目目录执行下面两条命令，效果一样：
 
 ```powershell
@@ -391,6 +394,11 @@ docker save baidu-share-sync:latest -o baidu-share-sync-amd64.tar
 ---
 
 ## 常见问题
+
+**Docker 构建报 `exec format error`**
+旧版 Dockerfile 的问题：在 Apple 芯片 Mac 上给 x86 群晖构建时，会试图运行另一种架构的程序而失败。
+新版已经修复，更新到最新代码（`git pull`，或重新下载 ZIP）后重新构建即可，不需要装任何模拟器。
+
 
 **忘记管理密码了怎么办？**
 停止程序 / 容器，执行下面的命令清除已保存的密码（在 `data/` 目录所在位置运行），然后用启动时设置的 `ADMIN_PASSWORD` 登录，再到界面里改：
