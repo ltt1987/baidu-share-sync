@@ -7,10 +7,10 @@ services:
     container_name: baidu-share-sync
     restart: unless-stopped
     ports:
-      - "8080:8080"            # 只在内网使用，不要映射到公网
+      - "8282:8080"            # 只在内网使用，不要映射到公网
     environment:
       TZ: Asia/Shanghai
-      ADMIN_PASSWORD: "请改成你自己的密码"   # 初始登录密码（登录页只需要密码，没有用户名）；登录后可在“全局配置”里修改
+      ADMIN_PASSWORD: "ann@0421"   # 初始登录密码（登录页只需要密码，没有用户名）；登录后可在“全局配置”里修改
       # PUID: "1026"           # 可选：让 data 目录属于群晖上的某个用户（SSH 执行 id 用户名 查看）
       # PGID: "100"
       # LOG_LEVEL: INFO        # 排查问题时改为 DEBUG

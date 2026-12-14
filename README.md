@@ -395,6 +395,19 @@ docker save baidu-share-sync:latest -o baidu-share-sync-amd64.tar
 
 ## 常见问题
 
+**群晖上容器一直重启**
+先看日志：`sudo docker logs --tail 40 baidu-share-sync`，按下面对照：
+
+| 日志里看到 | 原因和处理 |
+|---|---|
+| `Permission denied: '/srv/app/__init__.py'` | 旧版镜像的问题（构建时文件权限被原样带进镜像）。更新到最新代码，重新构建并导入 |
+| `用户 xxx:xxx 对 /data 没有写权限` | `data` 目录的属主和容器运行用户不一致。SSH 执行 `ls -ldn data` 看属主的数字 uid/gid，在 compose 里把 `PUID`/`PGID` 设成这两个数 |
+| `无法修改 /data 的属主` | 警告而已，不影响启动；如果随后有权限报错，按上一条处理 |
+| `exec format error` | 镜像架构和群晖不一致，见下一条 |
+
+**SSH 里执行 `docker-compose` 报 `Permission denied`（堆栈里有 `unixconn.py`）**
+这是群晖限制：普通账号不能访问 Docker。命令前加 `sudo`，或者直接用 Container Manager 的“项目”图形界面创建。
+
 **Docker 构建报 `exec format error`**
 旧版 Dockerfile 的问题：在 Apple 芯片 Mac 上给 x86 群晖构建时，会试图运行另一种架构的程序而失败。
 新版已经修复，更新到最新代码（`git pull`，或重新下载 ZIP）后重新构建即可，不需要装任何模拟器。

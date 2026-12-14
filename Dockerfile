@@ -45,10 +45,13 @@ ENV PYTHONUNBUFFERED=1 \
     LOG_LEVEL=INFO
 
 # 依赖放独立目录，用 PYTHONPATH 引入；用 python -m uvicorn 启动，不依赖 bin/ 里的脚本
-COPY --from=builder /install /opt/deps
+# --chmod 显式指定权限：COPY 默认原样保留构建机上的文件权限，
+# 在 umask 077 的环境（如 root 下 clone / 解压）里文件是 600，降权后的进程会读不了（Permission denied）。
+# 目录 755、文件 644（X 表示只给目录和已有执行位的文件加执行权限）。
+COPY --from=builder --chmod=u=rwX,go=rX /install /opt/deps
 
 WORKDIR /srv
-COPY app ./app
+COPY --chmod=u=rwX,go=rX app ./app
 COPY --chmod=0755 docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 
 # 数据（登录 Cookie、订阅、运行记录、日志）都在这里，务必挂载出来。
